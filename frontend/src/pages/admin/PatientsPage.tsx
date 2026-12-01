@@ -138,21 +138,31 @@ function VisitServicesModal({
 
       <Typography.Title level={5}>Добавить услугу</Typography.Title>
       <Form form={form} layout="vertical" initialValues={{ doctorId: visitDoctorId, payNow: true }}>
-        <Form.Item name="serviceId" label="Услуга" rules={[{ required: true }]}>
-          <Select
-            placeholder="Выберите услугу"
-            options={services.map((s) => ({ value: s.id, label: `${s.name} — ${s.price} с.` }))}
-          />
-        </Form.Item>
         <Form.Item name="doctorId" label="Кто выполняет" rules={[{ required: true }]}>
           <Select
             showSearch
             optionFilterProp="label"
+            onChange={() => form.resetFields(['serviceId', 'supervisingDoctorId'])}
             options={doctors.map((d) => ({
               value: d.id,
               label: `${d.fullName} — ${d.type === StaffType.DOCTOR ? 'Врач' : 'Исполнитель'}`,
             }))}
           />
+        </Form.Item>
+        <Form.Item noStyle shouldUpdate={(prev, cur) => prev.doctorId !== cur.doctorId}>
+          {({ getFieldValue }) => {
+            const performer = doctors.find((d) => d.id === getFieldValue('doctorId'));
+            const own = services.filter((s) => performer?.services.some((ps) => ps.id === s.id));
+            return (
+              <Form.Item name="serviceId" label="Услуга" rules={[{ required: true }]}>
+                <Select
+                  placeholder="Выберите услугу"
+                  notFoundContent="Для этого специалиста не выбраны услуги (страница «Врачи и специалисты»)"
+                  options={own.map((s) => ({ value: s.id, label: `${s.name} — ${s.price} с.` }))}
+                />
+              </Form.Item>
+            );
+          }}
         </Form.Item>
         <Form.Item
           noStyle

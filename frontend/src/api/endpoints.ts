@@ -57,15 +57,17 @@ export const patientsApi = {
     api.patch<Patient>(`/patients/${id}`, payload).then((r) => r.data),
 };
 
+type DoctorPayload = Partial<Omit<Doctor, 'services'>> & { serviceIds?: number[] };
+
 export const doctorsApi = {
   list: (includeInactive = false) =>
     api
       .get<Doctor[]>('/doctors', { params: { includeInactive } })
       .then((r) => r.data),
   get: (id: number) => api.get<Doctor>(`/doctors/${id}`).then((r) => r.data),
-  create: (payload: Partial<Doctor>) =>
+  create: (payload: DoctorPayload) =>
     api.post<Doctor>('/doctors', payload).then((r) => r.data),
-  update: (id: number, payload: Partial<Doctor>) =>
+  update: (id: number, payload: DoctorPayload) =>
     api.patch<Doctor>(`/doctors/${id}`, payload).then((r) => r.data),
   remove: (id: number) => api.delete(`/doctors/${id}`).then((r) => r.data),
 };

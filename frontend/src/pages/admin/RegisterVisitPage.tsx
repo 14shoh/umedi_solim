@@ -48,6 +48,10 @@ export function RegisterVisitPage() {
     () => doctors.filter((d) => d.type === StaffType.DOCTOR),
     [doctors],
   );
+  const providerServices = useMemo(
+    () => services.filter((s) => provider?.services.some((ps) => ps.id === s.id)),
+    [services, provider],
+  );
   const selectedService = useMemo(
     () => services.find((s) => s.id === watchedServiceId) ?? null,
     [services, watchedServiceId],
@@ -83,6 +87,13 @@ export function RegisterVisitPage() {
     setProvider(null);
     setSupervisingDoctor(null);
     form.resetFields();
+  };
+
+  const pickProvider = (doctor: Doctor) => {
+    setProvider(doctor);
+    const own = services.filter((s) => doctor.services.some((ds) => ds.id === s.id));
+    // With a single service there is nothing to choose.
+    form.setFieldsValue({ serviceId: own.length === 1 ? own[0].id : undefined });
   };
 
   const handleAddPatient = async (values: {
@@ -287,6 +298,7 @@ export function RegisterVisitPage() {
                       onClick={() => {
                         setProvider(null);
                         setSupervisingDoctor(null);
+                        form.resetFields(['serviceId']);
                       }}
                     >
                       Изменить
@@ -315,7 +327,7 @@ export function RegisterVisitPage() {
                     {
                       title: '',
                       render: (_, d) => (
-                        <Button size="small" type="link" onClick={() => setProvider(d)}>
+                        <Button size="small" type="link" onClick={() => pickProvider(d)}>
                           Выбрать
                         </Button>
                       ),
@@ -347,8 +359,10 @@ export function RegisterVisitPage() {
               }
             >
               <Select
-                placeholder="Выберите услугу"
-                options={services.map((s) => ({
+                placeholder={provider ? 'Выберите услугу' : 'Сначала выберите, кто принимает'}
+                disabled={!provider}
+                notFoundContent="Для этого специалиста не выбраны услуги (страница «Врачи и специалисты»)"
+                options={providerServices.map((s) => ({
                   value: s.id,
                   label: `${s.name} — ${s.price} сомони`,
                 }))}

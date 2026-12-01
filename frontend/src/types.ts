@@ -56,6 +56,8 @@ export interface Doctor {
   fullName: string;
   type: StaffType;
   specialties: string | null;
+  /** Catalog services this person performs. */
+  services: Service[];
   roomNumber: string | null;
   commissionMode: CommissionMode;
   /** Percent of their total revenue for the period — same formula for doctors and specialists. */

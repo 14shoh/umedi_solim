@@ -2,11 +2,14 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  JoinTable,
+  ManyToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { CommissionMode } from '../common/enums/commission.enum';
 import { StaffType } from '../common/enums/staff-type.enum';
+import { Service } from '../medical-services/service.entity';
 
 @Entity('doctors')
 export class Doctor {
@@ -20,9 +23,14 @@ export class Doctor {
   @Column({ type: 'enum', enum: StaffType, default: StaffType.DOCTOR })
   type: StaffType;
 
-  /** Comma-separated specialties/services shown in the reception UI, e.g. "массаж, банки, хиджама". */
+  /** Free-text label shown in the reception UI, e.g. "гинеколог". */
   @Column({ type: 'text', nullable: true })
   specialties: string;
+
+  /** Catalog services this person performs — the only ones a visit can be booked for. */
+  @ManyToMany(() => Service)
+  @JoinTable({ name: 'doctor_services' })
+  services: Service[];
 
   @Column({ nullable: true })
   roomNumber: string;

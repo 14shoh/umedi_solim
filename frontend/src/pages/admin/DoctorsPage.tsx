@@ -14,8 +14,8 @@ import {
   message,
 } from 'antd';
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
-import { doctorsApi } from '../../api/endpoints';
-import { CommissionMode, Doctor, StaffType } from '../../types';
+import { doctorsApi, servicesApi } from '../../api/endpoints';
+import { CommissionMode, Doctor, Service, StaffType } from '../../types';
 
 const TYPE_LABEL: Record<StaffType, string> = {
   [StaffType.DOCTOR]: 'Доктор',
@@ -26,6 +26,7 @@ type TypeFilter = 'ALL' | StaffType;
 
 export function DoctorsPage() {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [editingDoctor, setEditingDoctor] = useState<Doctor | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -39,6 +40,7 @@ export function DoctorsPage() {
 
   useEffect(() => {
     reload();
+    servicesApi.list().then(setServices);
   }, []);
 
   const openCreate = () => {
@@ -53,6 +55,7 @@ export function DoctorsPage() {
       fullName: doctor.fullName,
       type: doctor.type,
       specialties: doctor.specialties,
+      serviceIds: doctor.services.filter((s) => s.active).map((s) => s.id),
       roomNumber: doctor.roomNumber,
       commissionMode: doctor.commissionMode,
       commissionPercent: Number(doctor.commissionPercent),
@@ -110,6 +113,15 @@ export function DoctorsPage() {
             ),
           },
           { title: 'Специализации', dataIndex: 'specialties' },
+          {
+            title: 'Услуги',
+            render: (_, d) =>
+              d.services.some((s) => s.active) ? (
+                d.services.filter((s) => s.active).map((s) => <Tag key={s.id}>{s.name}</Tag>)
+              ) : (
+                <Tag color="red">Не выбраны</Tag>
+              ),
+          },
           { title: 'Кабинет', dataIndex: 'roomNumber' },
           {
             title: 'Комиссия',
@@ -165,8 +177,21 @@ export function DoctorsPage() {
               ]}
             />
           </Form.Item>
-          <Form.Item name="specialties" label="Специализации (через запятую)">
-            <Input placeholder="массаж, банки, хиджама" />
+          <Form.Item name="specialties" label="Специализация (текст для регистратуры)">
+            <Input placeholder="гинеколог" />
+          </Form.Item>
+          <Form.Item
+            name="serviceIds"
+            label="Какие услуги оказывает"
+            rules={[{ required: true, message: 'Выберите хотя бы одну услугу' }]}
+            tooltip="При регистрации визита к этому человеку будут предложены только эти услуги."
+          >
+            <Select
+              mode="multiple"
+              optionFilterProp="label"
+              placeholder="Выберите услуги"
+              options={services.map((s) => ({ value: s.id, label: s.name }))}
+            />
           </Form.Item>
           <Form.Item name="roomNumber" label="Номер кабинета">
             <Input />

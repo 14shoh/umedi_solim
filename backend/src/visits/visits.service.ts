@@ -87,12 +87,14 @@ export class VisitsService {
       throw new BadRequestException('Either patientId or patient is required');
     }
 
+    const doctor = await this.doctorsService.findOne(dto.doctorId);
+    const service = await this.servicesService.findOne(dto.serviceId);
+    this.doctorsService.assertPerforms(doctor, service);
+
     const patient = dto.patientId
       ? await this.patientsService.findOne(dto.patientId)
       : (await this.patientsService.findOrCreate(dto.patient!)).patient;
 
-    const doctor = await this.doctorsService.findOne(dto.doctorId);
-    const service = await this.servicesService.findOne(dto.serviceId);
     const supervisingDoctorId = await this.resolveSupervisingDoctorId(
       dto.supervisingDoctorId,
     );
@@ -149,7 +151,8 @@ export class VisitsService {
     const visit = await this.findOne(visitId);
     const service = await this.servicesService.findOne(dto.serviceId);
     const doctorId = dto.doctorId ?? visit.doctorId;
-    await this.doctorsService.findOne(doctorId);
+    const performer = await this.doctorsService.findOne(doctorId);
+    this.doctorsService.assertPerforms(performer, service);
     const supervisingDoctorId = await this.resolveSupervisingDoctorId(
       dto.supervisingDoctorId,
     );

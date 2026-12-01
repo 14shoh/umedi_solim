@@ -48,6 +48,8 @@ async function seed() {
     { name: 'Банки', category: 'Процедуры', price: 40 },
   ];
   const existingServices = await servicesService.findAll(true);
+  const allServiceIds = async (names: string[]) =>
+    (await servicesService.findAll(true)).filter((s) => names.includes(s.name)).map((s) => s.id);
   const serviceByName = new Set(existingServices.map((s) => s.name));
   for (const item of catalog) {
     if (!serviceByName.has(item.name)) {
@@ -60,10 +62,11 @@ async function seed() {
   // commission model: a flat percent of their total revenue for the period.
   const existingDoctors = await doctorsService.findAll(true);
 
-  const upsertDoctor = async (data: {
+  const upsertDoctor = async ({ serviceNames, ...data }: {
     fullName: string;
     type: StaffType;
     specialties: string;
+    serviceNames: string[];
     roomNumber: string;
     commissionMode: CommissionMode;
     commissionPercent: number;
@@ -76,7 +79,10 @@ async function seed() {
       });
       return { ...existing, ...data };
     }
-    const created = await doctorsService.create(data);
+    const created = await doctorsService.create({
+      ...data,
+      serviceIds: await allServiceIds(serviceNames),
+    });
     console.log(`Created ${data.type === StaffType.DOCTOR ? 'doctor' : 'specialist'}: ${data.fullName}`);
     return created;
   };
@@ -85,6 +91,7 @@ async function seed() {
     fullName: 'Зухро',
     type: StaffType.SPECIALIST,
     specialties: 'массаж, банки, хиджама',
+    serviceNames: ['Массаж', 'Банки', 'Хиджама'],
     roomNumber: '3',
     commissionMode: CommissionMode.NET,
     commissionPercent: 30,
@@ -94,6 +101,7 @@ async function seed() {
     fullName: 'Гульнора',
     type: StaffType.DOCTOR,
     specialties: 'гинеколог — консультация и осмотр',
+    serviceNames: ['Консультация', 'Обследование'],
     roomNumber: '1',
     commissionMode: CommissionMode.GROSS,
     commissionPercent: 30,
@@ -103,6 +111,7 @@ async function seed() {
     fullName: 'Фарзона',
     type: StaffType.SPECIALIST,
     specialties: 'УЗИ, ЭКГ',
+    serviceNames: ['УЗИ', 'ЭКГ'],
     roomNumber: '2',
     commissionMode: CommissionMode.GROSS,
     commissionPercent: 25,

@@ -1,4 +1,4 @@
-import { IsEnum, IsNumber, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { IsArray, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import { CommissionMode } from '../../common/enums/commission.enum';
 import { StaffType } from '../../common/enums/staff-type.enum';
 
@@ -13,6 +13,12 @@ export class CreateDoctorDto {
   @IsOptional()
   @IsString()
   specialties?: string;
+
+  /** Catalog services this person performs. */
+  @IsOptional()
+  @IsArray()
+  @IsInt({ each: true })
+  serviceIds?: number[];
 
   @IsOptional()
   @IsString()
