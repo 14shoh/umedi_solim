@@ -29,7 +29,7 @@ export default () => ({
   },
   tts: {
     modelDir: process.env.TTS_MODEL_DIR ?? join(process.cwd(), 'models', 'tts-tgk'),
-    lengthScale: parseFloat(process.env.TTS_LENGTH_SCALE ?? '1.15'),
+    lengthScale: parseFloat(process.env.TTS_LENGTH_SCALE ?? '1.25'),
   },
   seed: {
     superAdminEmail: process.env.SEED_SUPER_ADMIN_EMAIL ?? 'admin@clinic.local',

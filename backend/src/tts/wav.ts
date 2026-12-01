@@ -45,7 +45,17 @@ function fadeOut(samples: Float32Array, seconds: number): Float32Array {
   return samples;
 }
 
-/** Brings speech to one constant, loud level so quiet names are not lost in a noisy hall. */
+/** Gently lowers the treble (about -4 dB above 2.8 kHz) so the voice sounds warmer. */
+export function soften(samples: Float32Array): Float32Array {
+  const k = 1 - Math.exp((-2 * Math.PI * 2800) / SAMPLE_RATE);
+  let low = 0;
+  return samples.map((s) => {
+    low += k * (s - low);
+    return low + 0.63 * (s - low);
+  });
+}
+
+/** Brings speech to one constant level so quiet names are not lost in a noisy hall. */
 export function normalizeSpeech(samples: Float32Array): Float32Array {
   let sum = 0;
   let voiced = 0;
@@ -56,8 +66,8 @@ export function normalizeSpeech(samples: Float32Array): Float32Array {
     }
   }
   if (!voiced) return samples;
-  const gain = Math.min(0.2 / Math.sqrt(sum / voiced), 4);
-  // tanh acts as a soft limiter: louder, but never clipped.
+  const gain = Math.min(0.15 / Math.sqrt(sum / voiced), 4);
+  // tanh acts as a soft limiter: never clipped, and at this level barely audible.
   return samples.map((s) => 0.97 * Math.tanh(s * gain));
 }
 
@@ -66,7 +76,7 @@ export function normalizeSpeech(samples: Float32Array): Float32Array {
  * insert. A margin keeps soft consonants and trailing vowels intact.
  */
 export function trimSilence(samples: Float32Array): Float32Array {
-  const threshold = 0.012;
+  const threshold = 0.009;
   const margin = Math.round(0.08 * SAMPLE_RATE);
   let start = 0;
   let end = samples.length - 1;

@@ -1,18 +1,12 @@
-import { Injectable, Logger, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ChildProcess, fork } from 'child_process';
 import { existsSync } from 'fs';
 import { join } from 'path';
-import type { InferenceSession, Tensor as OrtTensor } from 'onnxruntime-node';
 import { AnnouncementInput, buildPhrases } from './tajik-text';
-import { chime, concat, encodeWav, normalizeSpeech, silence, trimSilence } from './wav';
+import type { TtsProcessMessage } from './tts.process';
+import { chime, concat, encodeWav, silence } from './wav';
 
-/** Letter ids of the facebook/mms-tts-tgk model; id 0 doubles as the blank between letters. */
-const VOCAB: Record<string, number> = {
-  о: 0, ҷ: 1, б: 2, к: 3, я: 4, т: 5, ' ': 6, у: 7, ҳ: 8, ӯ: 9, ч: 10, е: 11, ю: 12, ц: 13,
-  з: 14, м: 15, в: 16, п: 17, ь: 18, ф: 20, ш: 21, г: 22, ӣ: 24, ж: 25, э: 26, ё: 27, й: 28,
-  ғ: 29, а: 30, ъ: 31, р: 33, с: 34, д: 35, и: 36, л: 37, х: 38, қ: 39, н: 40,
-};
-const BLANK = 0;
 const MAX_CACHED_PHRASES = 400;
 const MAX_PHRASE_LENGTH = 160;
 /** Pause between the first and the last name. */
@@ -21,39 +15,60 @@ const PHRASE_PAUSE_SECONDS = 0.6;
 
 /** Offline Tajik speech: patient names never leave the clinic's server. */
 @Injectable()
-export class TtsService implements OnModuleInit {
+export class TtsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TtsService.name);
-  private ort: typeof import('onnxruntime-node') | null = null;
-  private session: InferenceSession | null = null;
-  private loading: Promise<void> | null = null;
-  /** Phrases synthesize one at a time, so a burst of calls can't starve the API of CPU. */
+  private worker: ChildProcess | null = null;
+  private nextJobId = 1;
+  private readonly jobs = new Map<
+    number,
+    { resolve: (samples: Float32Array) => void; reject: (error: Error) => void }
+  >();
+  /** Phrases synthesize one at a time, so a burst of calls can't hog the CPU. */
   private queue: Promise<unknown> = Promise.resolve();
   private readonly phrases = new Map<string, Promise<Float32Array>>();
 
   constructor(private readonly configService: ConfigService) {}
 
   onModuleInit() {
-    // Not awaited: the API must start even if the voice model is missing.
-    this.loading = this.load();
+    this.startWorker();
   }
 
-  private async load(): Promise<void> {
+  onModuleDestroy() {
+    this.worker?.kill();
+  }
+
+  private startWorker(): ChildProcess | null {
     const modelPath = join(this.configService.get<string>('tts.modelDir')!, 'model.onnx');
     if (!existsSync(modelPath)) {
       this.logger.warn(`Voice model not found at ${modelPath}. Run "npm run tts:download".`);
-      return;
+      return null;
     }
-    try {
-      this.ort = await import('onnxruntime-node');
-      this.session = await this.ort.InferenceSession.create(modelPath, {
-        intraOpNumThreads: 2,
-        interOpNumThreads: 1,
-        enableCpuMemArena: false,
-      });
-      this.logger.log('Tajik voice is ready');
-    } catch (error) {
-      this.logger.error(`Could not load the voice model: ${error}`);
-    }
+    const lengthScale = this.configService.get<number>('tts.lengthScale')!;
+    const worker = fork(join(__dirname, 'tts.process.js'), [modelPath, String(lengthScale)], {
+      serialization: 'advanced',
+    });
+    // The voice alone must not keep scripts such as the seed running.
+    worker.unref();
+    worker.channel?.unref();
+    worker.on('message', (message: TtsProcessMessage) => {
+      if (message.type === 'ready') {
+        this.logger.log('Tajik voice is ready');
+        return;
+      }
+      const job = this.jobs.get(message.id);
+      this.jobs.delete(message.id);
+      if (message.type === 'result') job?.resolve(message.samples);
+      else job?.reject(new Error(message.message));
+    });
+    worker.on('error', (error) => this.logger.error(`Voice process failed: ${error}`));
+    worker.on('exit', () => {
+      // The next phrase starts a fresh process.
+      if (this.worker === worker) this.worker = null;
+      this.jobs.forEach((job) => job.reject(new Error('Voice process stopped')));
+      this.jobs.clear();
+    });
+    this.worker = worker;
+    return worker;
   }
 
   /** Synthesizes ahead of time so the announcement starts instantly when called. */
@@ -109,29 +124,15 @@ export class TtsService implements OnModuleInit {
     return job;
   }
 
-  private async synthesize(text: string): Promise<Float32Array> {
-    await this.loading;
-    if (!this.session || !this.ort) {
+  private synthesize(text: string): Promise<Float32Array> {
+    const worker = this.worker ?? this.startWorker();
+    if (!worker) {
       throw new ServiceUnavailableException('Voice model is not available');
     }
-    const { Tensor } = this.ort;
-
-    const ids: number[] = [BLANK];
-    // Spaces at both edges keep the first and last consonants from being swallowed.
-    for (const char of ` ${text} `) {
-      const id = VOCAB[char];
-      if (id !== undefined) ids.push(id, BLANK);
-    }
-    const scalar = (value: number) => new Tensor('float32', Float32Array.from([value]), [1]);
-    const feeds: Record<string, OrtTensor> = {
-      x: new Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
-      x_length: new Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
-      // Low noise = steady, clear diction; the length scale slows speech down a little.
-      noise_scale: scalar(0.333),
-      noise_scale_w: scalar(0.4),
-      length_scale: scalar(this.configService.get<number>('tts.lengthScale')!),
-    };
-    const result = await this.session.run(feeds);
-    return trimSilence(normalizeSpeech(result.y.data as Float32Array));
+    return new Promise((resolve, reject) => {
+      const id = this.nextJobId++;
+      this.jobs.set(id, { resolve, reject });
+      worker.send({ id, text });
+    });
   }
 }
