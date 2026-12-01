@@ -16,6 +16,7 @@ import { PatientsService } from '../patients/patients.service';
 import { ServicesService } from '../medical-services/services.service';
 import { DoctorsService } from '../doctors/doctors.service';
 import { QueueGateway } from '../queue/queue.gateway';
+import { TtsService } from '../tts/tts.service';
 import { AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { isStaffRole } from '../common/enums/role.enum';
 import { StaffType } from '../common/enums/staff-type.enum';
@@ -38,6 +39,7 @@ export class VisitsService {
     private readonly doctorsService: DoctorsService,
     private readonly configService: ConfigService,
     private readonly queueGateway: QueueGateway,
+    private readonly ttsService: TtsService,
   ) {}
 
   private async nextQueueNumber(): Promise<number> {
@@ -135,7 +137,9 @@ export class VisitsService {
 
     await this.broadcastQueue(doctor.id);
 
-    return this.findOne(visit.id);
+    const created = await this.findOne(visit.id);
+    this.ttsService.prepare(this.toAnnouncement(created));
+    return created;
   }
 
   async addService(
@@ -208,6 +212,7 @@ export class VisitsService {
       doctorName: visit.doctor.fullName,
       roomNumber: visit.doctor.roomNumber,
       queueNumber: visit.queueNumber,
+      calledAt: visit.calledAt,
     });
     await this.broadcastQueue(visit.doctorId);
     return visit;
@@ -241,16 +246,40 @@ export class VisitsService {
     return qb.getMany();
   }
 
-  /** Sanitized shape safe to show unauthenticated on the waiting-room screen. */
+  /**
+   * Sanitized shape safe to show unauthenticated on the waiting-room screen.
+   * Visits left open on earlier days are hidden here, but stay in the staff
+   * queues so they can still be completed.
+   */
   private toDisplayShape(visits: Visit[]) {
-    return visits.map((v) => ({
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    return visits.filter((v) => v.createdAt >= startOfDay).map((v) => ({
       visitId: v.id,
       patientName: `${v.patient.firstName} ${v.patient.lastName}`,
       doctorName: v.doctor.fullName,
       roomNumber: v.doctor.roomNumber,
       queueNumber: v.queueNumber,
       status: v.status,
+      calledAt: v.calledAt,
     }));
+  }
+
+  private toAnnouncement(visit: Visit) {
+    return {
+      queueNumber: visit.queueNumber,
+      patientName: `${visit.patient.firstName} ${visit.patient.lastName}`,
+      doctorName: visit.doctor.fullName,
+      roomNumber: visit.doctor.roomNumber,
+    };
+  }
+
+  async getAnnouncement(visitId: number): Promise<Buffer> {
+    const visit = await this.findOne(visitId);
+    if (visit.status !== VisitStatus.CALLED) {
+      throw new NotFoundException('This visit is not being called');
+    }
+    return this.ttsService.announcement(this.toAnnouncement(visit));
   }
 
   async getDisplaySnapshot() {

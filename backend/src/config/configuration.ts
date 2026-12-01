@@ -1,3 +1,5 @@
+import { join } from 'path';
+
 export default () => ({
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: parseInt(process.env.PORT ?? '3001', 10),
@@ -24,6 +26,10 @@ export default () => ({
       process.env.RETURNING_PATIENT_DISCOUNT_PERCENT ?? '50',
       10,
     ),
+  },
+  tts: {
+    modelDir: process.env.TTS_MODEL_DIR ?? join(process.cwd(), 'models', 'tts-tgk'),
+    lengthScale: parseFloat(process.env.TTS_LENGTH_SCALE ?? '1.15'),
   },
   seed: {
     superAdminEmail: process.env.SEED_SUPER_ADMIN_EMAIL ?? 'admin@clinic.local',

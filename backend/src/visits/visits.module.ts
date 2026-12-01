@@ -9,6 +9,7 @@ import { PatientsModule } from '../patients/patients.module';
 import { MedicalServicesModule } from '../medical-services/medical-services.module';
 import { DoctorsModule } from '../doctors/doctors.module';
 import { QueueModule } from '../queue/queue.module';
+import { TtsModule } from '../tts/tts.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { QueueModule } from '../queue/queue.module';
     MedicalServicesModule,
     DoctorsModule,
     QueueModule,
+    TtsModule,
   ],
   controllers: [VisitsController, QueueController],
   providers: [VisitsService],

@@ -1,4 +1,5 @@
-import { Controller, Get, Param, ParseIntPipe, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Param, ParseIntPipe, StreamableFile, UseGuards } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { VisitsService } from './visits.service';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Role } from '../common/enums/role.enum';
@@ -14,6 +15,20 @@ export class QueueController {
   @Get('display')
   getDisplaySnapshot() {
     return this.visitsService.getDisplaySnapshot();
+  }
+
+  /**
+   * Spoken Tajik invitation for the waiting-room screen. Only exists while the
+   * visit is being called, so it exposes nothing beyond the display snapshot.
+   */
+  @Public()
+  @SkipThrottle()
+  @Get('announcement/:visitId')
+  @Header('Cache-Control', 'no-store')
+  async getAnnouncement(@Param('visitId', ParseIntPipe) visitId: number) {
+    return new StreamableFile(await this.visitsService.getAnnouncement(visitId), {
+      type: 'audio/wav',
+    });
   }
 
   @Get()

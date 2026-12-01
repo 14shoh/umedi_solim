@@ -112,6 +112,14 @@ export const queueApi = {
   forDoctor: (doctorId: number) =>
     api.get<Visit[]>(`/queue/doctor/${doctorId}`).then((r) => r.data),
   display: () => api.get<QueueDisplayEntry[]>('/queue/display').then((r) => r.data),
+  /** Spoken Tajik invitation (WAV) for a visit that is being called. */
+  announcement: (visitId: number) =>
+    api
+      .get<ArrayBuffer>(`/queue/announcement/${visitId}`, {
+        responseType: 'arraybuffer',
+        timeout: 15_000,
+      })
+      .then((r) => r.data),
 };
 
 export const paymentsApi = {

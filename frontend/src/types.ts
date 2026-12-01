@@ -178,4 +178,5 @@ export interface QueueDisplayEntry {
   roomNumber: string | null;
   queueNumber: number;
   status: VisitStatus;
+  calledAt: string | null;
 }
