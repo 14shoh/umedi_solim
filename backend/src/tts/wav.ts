@@ -61,6 +61,20 @@ export function normalizeSpeech(samples: Float32Array): Float32Array {
   return samples.map((s) => 0.97 * Math.tanh(s * gain));
 }
 
+/**
+ * Cuts the model's own silence off both ends, so pauses are exactly the ones we
+ * insert. A margin keeps soft consonants and trailing vowels intact.
+ */
+export function trimSilence(samples: Float32Array): Float32Array {
+  const threshold = 0.012;
+  const margin = Math.round(0.08 * SAMPLE_RATE);
+  let start = 0;
+  let end = samples.length - 1;
+  while (start < end && Math.abs(samples[start]) < threshold) start++;
+  while (end > start && Math.abs(samples[end]) < threshold) end--;
+  return samples.slice(Math.max(0, start - margin), Math.min(samples.length, end + margin));
+}
+
 export function encodeWav(samples: Float32Array): Buffer {
   const dataSize = samples.length * 2;
   const buffer = Buffer.alloc(44 + dataSize);

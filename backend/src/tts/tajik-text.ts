@@ -142,23 +142,25 @@ export function toSpeakable(text: string): string {
 
 export interface AnnouncementInput {
   queueNumber: number;
-  patientName: string;
+  firstName: string;
+  lastName: string;
   doctorName: string;
   roomNumber: string | null;
 }
 
 export interface AnnouncementPhrases {
   number: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   destination: string;
 }
 
 /**
- * The name is announced between a polite opening and the invitation, never at
- * the very edge of the utterance: the model tends to swallow edge consonants.
+ * First and last name are separate phrases so a pause can be put between them;
+ * read as one phrase, the model runs them together.
  */
 export function buildPhrases(input: AnnouncementInput): AnnouncementPhrases {
-  const name = toSpeakable(input.patientName);
+  const firstName = toSpeakable(input.firstName);
   const room = toSpeakable(input.roomNumber ?? '');
   const doctor = toSpeakable(input.doctorName);
 
@@ -173,7 +175,8 @@ export function buildPhrases(input: AnnouncementInput): AnnouncementPhrases {
 
   return {
     number: `навбати рақами ${numberToTajik(input.queueNumber)}`,
-    name: name ? `бемори муҳтарам ${name}` : '',
+    firstName: firstName ? `муҳтарам ${firstName}` : '',
+    lastName: toSpeakable(input.lastName),
     destination,
   };
 }

@@ -268,7 +268,8 @@ export class VisitsService {
   private toAnnouncement(visit: Visit) {
     return {
       queueNumber: visit.queueNumber,
-      patientName: `${visit.patient.firstName} ${visit.patient.lastName}`,
+      firstName: visit.patient.firstName,
+      lastName: visit.patient.lastName,
       doctorName: visit.doctor.fullName,
       roomNumber: visit.doctor.roomNumber,
     };

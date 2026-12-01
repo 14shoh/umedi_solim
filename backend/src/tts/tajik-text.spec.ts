@@ -39,12 +39,13 @@ describe('toSpeakable', () => {
 });
 
 describe('buildPhrases', () => {
-  const base = { queueNumber: 7, patientName: 'Нигина', doctorName: 'Зуҳро' };
+  const base = { queueNumber: 7, firstName: 'Нигина', lastName: 'Саидова', doctorName: 'Зуҳро' };
 
   it('uses the room number when there is one', () => {
     expect(buildPhrases({ ...base, roomNumber: '5' })).toEqual({
       number: 'навбати рақами ҳафт',
-      name: 'бемори муҳтарам нигина',
+      firstName: 'муҳтарам нигина',
+      lastName: 'саидова',
       destination: 'марҳамат ба ҳуҷраи рақами панҷ дароед',
     });
   });

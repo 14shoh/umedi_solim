@@ -4,7 +4,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import type { InferenceSession, Tensor as OrtTensor } from 'onnxruntime-node';
 import { AnnouncementInput, buildPhrases } from './tajik-text';
-import { chime, concat, encodeWav, normalizeSpeech, silence } from './wav';
+import { chime, concat, encodeWav, normalizeSpeech, silence, trimSilence } from './wav';
 
 /** Letter ids of the facebook/mms-tts-tgk model; id 0 doubles as the blank between letters. */
 const VOCAB: Record<string, number> = {
@@ -15,6 +15,9 @@ const VOCAB: Record<string, number> = {
 const BLANK = 0;
 const MAX_CACHED_PHRASES = 400;
 const MAX_PHRASE_LENGTH = 160;
+/** Pause between the first and the last name. */
+const NAME_PAUSE_SECONDS = 0.35;
+const PHRASE_PAUSE_SECONDS = 0.6;
 
 /** Offline Tajik speech: patient names never leave the clinic's server. */
 @Injectable()
@@ -55,31 +58,31 @@ export class TtsService implements OnModuleInit {
 
   /** Synthesizes ahead of time so the announcement starts instantly when called. */
   prepare(input: AnnouncementInput): void {
-    const { number, name, destination } = buildPhrases(input);
-    Promise.all([number, name, destination].filter(Boolean).map((p) => this.speak(p))).catch(
-      () => undefined,
-    );
+    const phrases = Object.values(buildPhrases(input)).filter(Boolean);
+    Promise.all(phrases.map((p) => this.speak(p))).catch(() => undefined);
   }
 
   /** Chime + number + name + where to go; the name and destination are repeated once. */
   async announcement(input: AnnouncementInput): Promise<Buffer> {
     const phrases = buildPhrases(input);
-    const [number, name, destination] = await Promise.all([
+    const [number, firstName, lastName, destination] = await Promise.all([
       this.speak(phrases.number),
-      phrases.name ? this.speak(phrases.name) : silence(0),
+      phrases.firstName ? this.speak(phrases.firstName) : silence(0),
+      phrases.lastName ? this.speak(phrases.lastName) : silence(0),
       this.speak(phrases.destination),
     ]);
+    const name = concat([firstName, silence(NAME_PAUSE_SECONDS), lastName]);
     return encodeWav(
       concat([
         chime(),
         number,
-        silence(0.3),
+        silence(PHRASE_PAUSE_SECONDS),
         name,
-        silence(0.3),
+        silence(PHRASE_PAUSE_SECONDS),
         destination,
-        silence(0.8),
+        silence(1.1),
         name,
-        silence(0.3),
+        silence(PHRASE_PAUSE_SECONDS),
         destination,
         silence(0.3),
       ]),
@@ -129,6 +132,6 @@ export class TtsService implements OnModuleInit {
       length_scale: scalar(this.configService.get<number>('tts.lengthScale')!),
     };
     const result = await this.session.run(feeds);
-    return normalizeSpeech(result.y.data as Float32Array);
+    return trimSilence(normalizeSpeech(result.y.data as Float32Array));
   }
 }
